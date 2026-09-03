@@ -473,9 +473,12 @@ def eval_rho2(mol, ao, mo_coeff, mo_occ, non0tab=None, xctype='LDA',
             c0 = _dot_ao_dm(mol, ao[0], cpos, non0tab, shls_slice, ao_loc)
             #:rho[0] = numpy.einsum('pi,pi->p', c0, c0)
             rho[0] = _contract_rho(c0, c0)
-            if r35beta is not None: # BGJ 
-              c35 = _dot_ao_dm(mol, aor35, cpos, non0tab, shls_slice, ao_loc)
-              rho[5] = _contract_rho(c35, c0)
+            if r35beta is not None: # BGJ
+              if aor35 is not None:
+                  c35 = _dot_ao_dm(mol, aor35, cpos, non0tab, shls_slice, ao_loc)
+                  rho[5] = _contract_rho(c35, c0)
+              else:
+                  rho[5] = 0
 
             rho[tau_idx] = 0
             for i in range(1, 4):
@@ -530,7 +533,7 @@ def eval_rho2(mol, ao, mo_coeff, mo_occ, non0tab=None, xctype='LDA',
             #:rho[0] -= numpy.einsum('pi,pi->p', c0, c0)
             rho[0] -= _contract_rho(c0, c0)
             if(aor35 is not None): # BGJ 
-              c35 = _dot_ao_dm(mol, aor35[0], cneg, non0tab, shls_slice, ao_loc)
+              c35 = _dot_ao_dm(mol, aor35, cneg, non0tab, shls_slice, ao_loc)
               rho[5] -= _contract_rho(c35, c0)
 
             rho5 = 0
@@ -1535,7 +1538,7 @@ nr_rks_vxc = nr_rks
 nr_uks_vxc = nr_uks
 
 def nr_rks_fxc(ni, mol, grids, xc_code, dm0, dms, relativity=0, hermi=0,
-               rho0=None, vxc=None, fxc=None, max_memory=2000, verbose=None):
+               rho0=None, vxc=None, fxc=None, max_memory=2000, verbose=None,molr35=None,r35beta=None):
     '''Contract RKS XC (singlet hessian) kernel matrix with given density matrices
 
     Args:
@@ -1584,7 +1587,7 @@ def nr_rks_fxc(ni, mol, grids, xc_code, dm0, dms, relativity=0, hermi=0,
         raise NotImplementedError('complex density matrix')
 
     xctype = ni._xc_type(xc_code)
-    make_rho1, nset, nao = ni._gen_rho_evaluator(mol, dms, hermi, False, grids)
+    make_rho1, nset, nao = ni._gen_rho_evaluator(mol, dms, hermi, False, grids,r35beta)
     if fxc is None and rho0 is None:
         make_rho0 = ni._gen_rho_evaluator(mol, dm0, 1, False, grids)[0]
     else:
@@ -1596,6 +1599,10 @@ def nr_rks_fxc(ni, mol, grids, xc_code, dm0, dms, relativity=0, hermi=0,
         for ao, mask, weight, coords \
                 in ni.block_loop(mol, grids, nao, ao_deriv, max_memory=max_memory):
             p0, p1 = p1, p1 + weight.size
+            aor35 = None
+            if molr35 is not None:
+                aor35 = ni.eval_ao(molr35, coords, deriv=0, non0tab=mask,
+                                    cutoff=grids.cutoff)
             if fxc is None:
                 if rho0 is not None:
                     if xctype == 'LDA':
@@ -1609,7 +1616,7 @@ def nr_rks_fxc(ni, mol, grids, xc_code, dm0, dms, relativity=0, hermi=0,
                 _fxc = fxc[:,:,p0:p1]
 
             for i in range(nset):
-                rho1 = make_rho1(i, ao, mask, xctype)
+                rho1 = make_rho1(i, ao, mask, xctype,aor35)
                 if xctype == 'LDA':
                     wv = weight * rho1 * _fxc[0]
                 else:
@@ -1664,7 +1671,7 @@ def nr_rks_fxc(ni, mol, grids, xc_code, dm0, dms, relativity=0, hermi=0,
     return vmat
 
 def nr_rks_fxc_st(ni, mol, grids, xc_code, dm0, dms_alpha, relativity=0, singlet=True,
-                  rho0=None, vxc=None, fxc=None, max_memory=2000, verbose=None):
+                  rho0=None, vxc=None, fxc=None, max_memory=2000, verbose=None,molr35=None,r35beta=None):
     '''Associated to singlet or triplet Hessian
     Note the difference to nr_rks_fxc, dms_alpha is the response density
     matrices of alpha spin, alpha+/-beta DM is applied due to singlet/triplet
@@ -1682,7 +1689,7 @@ def nr_rks_fxc_st(ni, mol, grids, xc_code, dm0, dms_alpha, relativity=0, singlet
     else:
         fxc = fxc[0,:,0] - fxc[0,:,1]
     return ni.nr_rks_fxc(mol, grids, xc_code, dm0, dms_alpha, hermi=0, fxc=fxc,
-                         max_memory=max_memory)
+                         max_memory=max_memory,molr35=molr35,r35beta=r35beta)
 
 def _rks_gga_wv0(rho, vxc, weight):
     vrho, vgamma = vxc[:2]
@@ -2689,7 +2696,7 @@ def nr_fxc(mol, grids, xc_code, dm0, dms, spin=0, relativity=0, hermi=0,
 
 
 def cache_xc_kernel(ni, mol, grids, xc_code, mo_coeff, mo_occ, spin=0,
-                    max_memory=2000):
+                    max_memory=2000,r35beta=None):
     '''Compute the 0th order density, Vxc and fxc.  They can be used in TDDFT,
     DFT hessian module etc.
     '''
@@ -2719,10 +2726,10 @@ def cache_xc_kernel(ni, mol, grids, xc_code, mo_coeff, mo_occ, spin=0,
             rhoa.append(ni.eval_rho2(mol, ao, mo_coeff[0], mo_occ[0], mask, xctype))
             rhob.append(ni.eval_rho2(mol, ao, mo_coeff[1], mo_occ[1], mask, xctype))
         rho = (numpy.hstack(rhoa), numpy.hstack(rhob))
-    vxc, fxc = ni.eval_xc_eff(xc_code, rho, deriv=2, xctype=xctype)[1:3]
+    vxc, fxc = ni.eval_xc_eff(xc_code, rho, deriv=2, xctype=xctype,r35beta=r35beta)[1:3]
     return rho, vxc, fxc
 
-def cache_xc_kernel1(ni, mol, grids, xc_code, dm, spin=0, max_memory=2000):
+def cache_xc_kernel1(ni, mol, grids, xc_code, dm, spin=0, max_memory=2000,r35beta=None):
     '''Compute the 0th order density, Vxc and fxc.  They can be used in TDDFT,
     DFT hessian module etc.
     '''
@@ -2751,7 +2758,7 @@ def cache_xc_kernel1(ni, mol, grids, xc_code, dm, spin=0, max_memory=2000):
             rhoa.append(make_rho(0, ao, mask, xctype))
             rhob.append(make_rho(1, ao, mask, xctype))
         rho = (numpy.hstack(rhoa), numpy.hstack(rhob))
-    vxc, fxc = ni.eval_xc_eff(xc_code, rho, deriv=2, xctype=xctype)[1:3]
+    vxc, fxc = ni.eval_xc_eff(xc_code, rho, deriv=2, xctype=xctype, r35beta=r35beta)[1:3]
     return rho, vxc, fxc
 
 def get_rho(ni, mol, dm, grids, max_memory=2000):
@@ -2950,17 +2957,30 @@ class _NumIntMixin(lib.StreamObject):
             rholen = rhop.shape[0]
           if rholen < 5: 
             raise NotImplementedError('R35 are implented as MGGA and your rhop shape is ',rhop.shape[0])
-          if deriv > 1:
-            raise NotImplementedError('Derivatives >1 not supported with rung 3.5 terms')
+          # if deriv > 1:
+            # raise NotImplementedError('Derivatives >1 not supported with rung 3.5 terms')
+
           if not spin_polarized:
              nslot,ngrid = vxc.shape
              vxc2 = numpy.zeros((6,ngrid))
              vxc2[:nslot]=vxc[:nslot]
+
+             if fxc is not None: 
+                 fxc2 = numpy.zeros((6,6,ngrid))
+                 fxc2[:nslot,:nslot,:]=fxc[:nslot,:nslot,:]
+             else: 
+                 fxc2 = None
+
           else:      
              nspin,nslot,ngrid = vxc.shape
              vxc2 = numpy.zeros((nspin,6,ngrid))
              vxc2[:,:nslot,:]=vxc[:,:nslot,:]
-          exc, vxc = r35work.r35c(self,rhop,spin,exc,vxc2,r35beta,weight,coords,verbose) 
+             if fxc is not None: 
+                 fxc2 = numpy.zeros((nspin,6,nspin,6,ngrid))
+                 fxc2[:,:nslot,:,:nslot,:] = fxc[:,:nslot,:,:nslot,:]
+             else: 
+                 fxc2 = None
+          exc, vxc, fxc = r35work.r35c(self,rhop,spin,exc,vxc2,fxc2,r35beta,weight,coords,verbose)
           #if not spin_polarized:
           #   print('+++ VEND',vxc[:,1])
           #else:      
@@ -3071,7 +3091,7 @@ class NumInt(_NumIntMixin):
             pair_mask = ovlp_cond < -numpy.log(self.cutoff)
 
         def make_rho(idm, ao, sindex, xctype, aor35=None): # BGJ 
-            if sindex is not None and grids is not None and aor35 is None :
+            if sindex is not None and grids is not None and aor35 is None and r35beta is None :
                 return self.eval_rho1(mol, ao, dms[idm], sindex, xctype, hermi,
                                       with_lapl, cutoff=self.cutoff,
                                       ao_cutoff=grids.cutoff, pair_mask=pair_mask)
