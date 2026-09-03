@@ -196,5 +196,8 @@ class UKS(rks.KohnShamDFT, uhf.UHF):
     init_guess_by_vsap = rks.init_guess_by_vsap
 
     def nuc_grad_method(self):
-        from pyscf.grad import uks
-        return uks.Gradients(self)
+        from pyscf.r35dft import uks_grad
+        return uks_grad.Gradients(self)
+    def gen_response (self,*args,**kwargs):
+        from pyscf.r35dft._response_functions import _gen_uhf_response 
+        return _gen_uhf_response(self,*args,**kwargs)
