@@ -29,9 +29,11 @@ from pyscf import scf
 from pyscf.scf import hf
 from pyscf.scf import _vhf
 from pyscf.scf import jk
+from pyscf.scf.dispersion import parse_dft
 from pyscf.dft import gen_grid
 from pyscf.r35dft import numint, r35work
 from pyscf import __config__
+from pyscf.r35dft._response_functions import _gen_rhf_response
 
 
 def get_veff(ks, mol=None, dm=None, dm_last=0, vhf_last=0, hermi=1):
@@ -377,7 +379,28 @@ class KohnShamDFT(object):
         return self
 
     define_xc_ = define_xc_
-
+    def do_nlc(self):
+        '''Check if the object needs to do nlc calculations
+ 
+        if self.nlc == False (or 0), nlc is disabled regardless the value of self.xc
+        if self.nlc == 'vv10', do nlc (vv10) regardless the value of self.xc
+        if self.nlc == '', determined by self.xc, certain xc allows the nlc part
+        '''
+        xc, nlc, _ = parse_dft(self.xc)
+        # If nlc is disabled via self.xc
+        if nlc == 0:
+            if self.nlc == '' or self.nlc == 0:
+                return False
+            else:
+                raise RuntimeError('Conflict found between dispersion and xc.')
+ 
+        # If nlc is disabled via self.nlc
+        if self.nlc == 0:
+            return False
+ 
+        xc_has_nlc = self._numint.libxc.is_nlc(xc)
+        return self.nlc == 'vv10' or xc_has_nlc
+    
     def to_rhf(self):
         '''Convert the input mean-field object to a RHF/ROHF object.
 
@@ -476,6 +499,7 @@ class KohnShamDFT(object):
         hf.SCF.reset(self, mol)
         self.grids.reset(mol)
         self.nlcgrids.reset(mol)
+        self.molr35 = None
         return self
 
     def initialize_grids(self, mol=None, dm=None):
@@ -554,5 +578,8 @@ class RKS(KohnShamDFT, hf.RHF):
     init_guess_by_vsap = init_guess_by_vsap
 
     def nuc_grad_method(self):
-        from pyscf.grad import rks as rks_grad
+        from pyscf.r35dft import rks_grad
         return rks_grad.Gradients(self)
+    def gen_response (self, *args, **kwargs):
+        from pyscf.r35dft._response_functions import _gen_rhf_response
+        return _gen_rhf_response(self, *args, **kwargs)
