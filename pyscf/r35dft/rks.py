@@ -576,7 +576,7 @@ class RKS(KohnShamDFT, hf.RHF):
     energy_elec = energy_elec
 
     init_guess_by_vsap = init_guess_by_vsap
-
+    
     def nuc_grad_method(self):
         from pyscf.r35dft import rks_grad
         return rks_grad.Gradients(self)

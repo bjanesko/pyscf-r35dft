@@ -98,7 +98,7 @@ def get_vxc(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
     ao_loc = mol.ao_loc_nr()
 
     vmat = numpy.zeros((2,3,nao,nao))
-    if xctype == 'LDA':
+    if xctype == 'LDA' and r35beta is None:
         ao_deriv = 1
         for ao, mask, weight, coords \
                 in ni.block_loop(mol, grids, nao, ao_deriv, max_memory):
@@ -111,7 +111,7 @@ def get_vxc(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
             aow = numint._scale_ao(ao[0], wv[1])
             rks_grad._d1_dot_(vmat[1], mol, ao[1:4], aow, mask, ao_loc, True)
 
-    elif xctype == 'GGA':
+    elif xctype == 'GGA' and r35beta is None:
         ao_deriv = 2
         for ao, mask, weight, coords \
                 in ni.block_loop(mol, grids, nao, ao_deriv, max_memory):
@@ -126,7 +126,7 @@ def get_vxc(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
     elif xctype == 'NLC':
         raise NotImplementedError('NLC')
 
-    elif xctype == 'MGGA':
+    elif xctype == 'MGGA' or r35beta is not None:
         ao_deriv = 2
         for ao, mask, weight, coords \
                 in ni.block_loop(mol, grids, nao, ao_deriv, max_memory):
@@ -166,7 +166,7 @@ def get_vxc_full_response(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
 
     excsum = 0
     vmat = numpy.zeros((2,3,nao,nao))
-    if xctype == 'LDA':
+    if xctype == 'LDA' and r35beta is None:
         ao_deriv = 1
         for atm_id, (coords, weight, weight1) \
                 in enumerate(rks_grad.grids_response_cc(grids)):
@@ -192,7 +192,7 @@ def get_vxc_full_response(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
             vmat[1] += vtmp
             excsum[atm_id] += numpy.einsum('xij,ji->x', vtmp, dms[1]) * 2
 
-    elif xctype == 'GGA':
+    elif xctype == 'GGA' and r35beta is None:
         ao_deriv = 2
         for atm_id, (coords, weight, weight1) \
                 in enumerate(rks_grad.grids_response_cc(grids)):
@@ -220,7 +220,7 @@ def get_vxc_full_response(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
     elif xctype == 'NLC':
         raise NotImplementedError('NLC')
 
-    elif xctype == 'MGGA':
+    elif xctype == 'MGGA' or r35beta is not None:
         ao_deriv = 2
         for atm_id, (coords, weight, weight1) \
                 in enumerate(rks_grad.grids_response_cc(grids)):

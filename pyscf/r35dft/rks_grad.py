@@ -137,7 +137,7 @@ def get_vxc(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
     ao_loc = mol.ao_loc_nr()
 
     vmat = numpy.zeros((nset,3,nao,nao))
-    if xctype == 'LDA':
+    if xctype == 'LDA' and r35beta is None:
         ao_deriv = 1
         for ao, mask, weight, coords \
                 in ni.block_loop(mol, grids, nao, ao_deriv, max_memory):
@@ -148,7 +148,7 @@ def get_vxc(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
                 aow = numint._scale_ao(ao[0], wv)
                 _d1_dot_(vmat[idm], mol, ao[1:4], aow, mask, ao_loc, True)
 
-    elif xctype == 'GGA':
+    elif xctype == 'GGA' and r35beta is None:
         ao_deriv = 2
         for ao, mask, weight, coords \
                 in ni.block_loop(mol, grids, nao, ao_deriv, max_memory):
@@ -159,7 +159,7 @@ def get_vxc(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
                 wv[0] *= .5
                 _gga_grad_sum_(vmat[idm], mol, ao, wv, mask, ao_loc)
 
-    elif xctype == 'MGGA':
+    elif xctype == 'MGGA' or r35beta is not None:
         ao_deriv = 2
         for ao, mask, weight, coords \
                 in ni.block_loop(mol, grids, nao, ao_deriv, max_memory):
@@ -358,7 +358,7 @@ def get_vxc_full_response(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
 
     excsum = numpy.zeros((mol.natm,3))
     vmat = numpy.zeros((3,nao,nao))
-    if xctype == 'LDA':
+    if xctype == 'LDA' and r35beta is None:
         ao_deriv = 1
         vtmp = numpy.empty((3,nao,nao))
         for atm_id, (coords, weight, weight1) in enumerate(grids_response_cc(grids)):
@@ -380,7 +380,7 @@ def get_vxc_full_response(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
             excsum[atm_id] += numpy.einsum('xij,ji->x', vtmp, dms) * 2
             rho = vxc = aow = None
 
-    elif xctype == 'GGA':
+    elif xctype == 'GGA' and r35beta is None:
         ao_deriv = 2
         for atm_id, (coords, weight, weight1) in enumerate(grids_response_cc(grids)):
             mask = gen_grid.make_mask(mol, coords)
@@ -401,7 +401,7 @@ def get_vxc_full_response(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
             excsum[atm_id] += numpy.einsum('xij,ji->x', vtmp, dms) * 2
             rho = vxc = wv = None
 
-    elif xctype == 'MGGA':
+    elif xctype == 'MGGA' or r35beta is not None:
         ao_deriv = 2
         for atm_id, (coords, weight, weight1) in enumerate(grids_response_cc(grids)):
             mask = gen_grid.make_mask(mol, coords)
