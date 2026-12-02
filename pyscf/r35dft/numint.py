@@ -1427,7 +1427,8 @@ def nr_uks(ni, mol, grids, xc_code, dms, relativity=0, hermi=1,
                 rhomin=1e-12*numpy.ones_like(rho[0][0])
                 for ispin in range(2) :
                   rho[ispin][0]=numpy.maximum(rhomin,rho[ispin][0])
-                  rho[ispin][4]=numpy.maximum(rhomin,rho[ispin][4])
+				  if(len(rho[ispin])>4):
+                    rho[ispin][4]=numpy.maximum(rhomin,rho[ispin][4])
                 exc, vxc = ni.eval_xc_eff(xc_code, rho, deriv=1, xctype=xctype,r35beta=r35beta,weight=weight,coords=coords)[:2]
                 if r35beta is None and xctype == 'LDA': # BGJ
                     den_a = rho_a * weight
